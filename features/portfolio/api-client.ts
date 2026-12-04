@@ -21,6 +21,7 @@ export type ApiSuccess = {
   mode: 'mock' | 'live';
   simulated: boolean;
   provider: string;
+  network: TrackNetwork;
   generatedAt: string;
   observedAt: string;
   wallets: ApiWallet[];
@@ -49,26 +50,39 @@ const strArr = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr)
 export function parseApiSuccess(raw: unknown): ApiSuccess | null {
   if (!isObj(raw)) return null;
   if (raw.schemaVersion !== 1) return null;
+  if (raw.network !== 'ethereum' && raw.network !== 'solana') return null;
+  if (raw.chainId !== (raw.network === 'ethereum' ? 1 : null)) return null;
   if (raw.mode !== 'mock' && raw.mode !== 'live') return null;
   if (typeof raw.simulated !== 'boolean') return null;
   if (raw.mode === 'mock' && raw.simulated !== true) return null;
   if (raw.mode === 'live' && raw.simulated !== false) return null;
   if (!isStr(raw.provider) || !isStr(raw.generatedAt) || !isStr(raw.observedAt)) return null;
-  if (!Number.isFinite(Date.parse(raw.generatedAt)) || !Number.isFinite(Date.parse(raw.observedAt)))
+  const generatedAt = Date.parse(raw.generatedAt);
+  const observedAt = Date.parse(raw.observedAt);
+  if (!Number.isFinite(generatedAt) || !Number.isFinite(observedAt) || observedAt > generatedAt)
     return null;
   if (typeof raw.partial !== 'boolean' || !strArr(raw.warnings)) return null;
   const t = raw.totals;
   if (!isObj(t) || !isDecOrNull(t.recognizedPricedSubtotalUsd)) return null;
   if (!Number.isInteger(t.unpricedAssetCount) || !isStr(t.note)) return null;
   if (!Array.isArray(raw.wallets) || raw.wallets.length < 1 || raw.wallets.length > 5) return null;
+  let partial = false;
+  let unpriced = 0;
+  let priced = false;
   for (const w of raw.wallets) {
     if (!isObj(w) || !isStr(w.address) || typeof w.partial !== 'boolean' || !strArr(w.warnings))
       return null;
     if (!Array.isArray(w.assets) || w.assets.length > 200) return null;
+    partial ||= w.partial;
+    const seen = new Set<string>();
     for (const a of w.assets) {
       if (!isObj(a) || !isStr(a.assetId) || !isStr(a.symbol) || !Number.isInteger(a.decimals))
         return null;
       if (!isDec(a.amount) || !isDecOrNull(a.price) || !isDecOrNull(a.value)) return null;
+      if (seen.has(a.assetId) || (a.price === null) !== (a.value === null)) return null;
+      seen.add(a.assetId);
+      if (a.value === null) unpriced++;
+      else priced = true;
       for (const k of ['priceSource', 'priceObservedAt'] as const) {
         const v = a[k];
         if (v !== undefined && v !== null && (!isStr(v) || v.length > 80)) return null;
@@ -76,6 +90,12 @@ export function parseApiSuccess(raw: unknown): ApiSuccess | null {
       if (isStr(a.priceObservedAt) && Number.isNaN(Date.parse(a.priceObservedAt))) return null;
     }
   }
+  if (
+    raw.partial !== partial ||
+    t.unpricedAssetCount !== unpriced ||
+    (t.recognizedPricedSubtotalUsd !== null) !== priced
+  )
+    return null;
   return raw as unknown as ApiSuccess;
 }
 
@@ -140,7 +160,8 @@ export async function lookupAddress(
       }
       if (
         data &&
-        (data.wallets.length !== 1 ||
+        (data.network !== network ||
+          data.wallets.length !== 1 ||
           (network === 'ethereum'
             ? data.wallets[0]!.address.toLowerCase() !== address.toLowerCase()
             : data.wallets[0]!.address !== address))

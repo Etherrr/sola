@@ -314,7 +314,7 @@ export function TrackForm({ mode = 'mock' }: { mode?: 'checking' | 'mock' | 'liv
                     <table className="track-table" role="table">
                       <caption>
                         Wallet balances ({network === 'solana' ? 'Solana' : 'Ethereum'}). Prices in
-                        USD.
+                        USD. This is a snapshot, not a streaming quote.
                       </caption>
                       <thead role="rowgroup">
                         <tr role="row">
@@ -369,6 +369,16 @@ export function TrackForm({ mode = 'mock' }: { mode?: 'checking' | 'mock' | 'liv
                 ))}
               </div>
             ))}
+            {ok.partial && (
+              <p className="fine">
+                Some balances could not be read. The subtotal excludes unread balances.
+              </p>
+            )}
+            {ok.totals.unpricedAssetCount > 0 && (
+              <p className="fine">
+                Assets with unavailable prices are excluded from the subtotal, not valued at zero.
+              </p>
+            )}
             <dl className="track-total">
               <div>
                 <dt>Recognized priced subtotal</dt>

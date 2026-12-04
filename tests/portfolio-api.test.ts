@@ -162,7 +162,10 @@ describe('request contract', () => {
   it.each([
     [JSON.stringify({ network: 'solana', addresses: [A('1')], currency: 'USD' }), 'bad_address'],
     [JSON.stringify({ network: 'solana', addresses: ['0xabc'], currency: 'USD' }), 'bad_address'],
-    [JSON.stringify({ network: 'solana', addresses: ['has0OIlchars'.repeat(3)], currency: 'USD' }), 'bad_address'],
+    [
+      JSON.stringify({ network: 'solana', addresses: ['has0OIlchars'.repeat(3)], currency: 'USD' }),
+      'bad_address',
+    ],
     [JSON.stringify({ network: 'solana', addresses: ['short'], currency: 'USD' }), 'bad_address'],
     [
       JSON.stringify({
@@ -641,9 +644,38 @@ describe('key fetcher limits', () => {
   });
 });
 
-import { parseApiSuccess } from '../features/portfolio/api-client';
+import { lookupAddress, parseApiSuccess } from '../features/portfolio/api-client';
 
 describe('browser response validation', () => {
+  it('accepts Solana for Solana and rejects a well-formed wrong-network result', async () => {
+    const address = 'So11111111111111111111111111111111111111112';
+    const body = {
+      schemaVersion: 1,
+      network: 'solana',
+      chainId: null,
+      mode: 'live',
+      simulated: false,
+      provider: 'test',
+      observedAt: '2026-10-24T03:00:00.000Z',
+      generatedAt: '2026-10-24T03:00:01.000Z',
+      wallets: [{ address, assets: [], partial: false, warnings: [] }],
+      totals: { recognizedPricedSubtotalUsd: null, unpricedAssetCount: 0, note: 'No SOL found.' },
+      partial: false,
+      warnings: [],
+    };
+    expect(parseApiSuccess(body)).not.toBeNull();
+    expect(parseApiSuccess({ ...body, chainId: 1 })).toBeNull();
+    const supplier = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json(body));
+    try {
+      expect((await lookupAddress(address, 'solana')).kind).toBe('ok');
+      expect((await lookupAddress(address, 'ethereum')).kind).toBe('error');
+    } finally {
+      supplier.mockRestore();
+    }
+  });
+
   it('accepts the real server answer and rejects malformed, partial and mislabeled ones', async () => {
     const s = await signer();
     const r = await handleResolve(post(valid, await s.sign(good())), ENV, deps(s.keys));
@@ -661,6 +693,24 @@ describe('browser response validation', () => {
       { ...body, totals: undefined },
       { ...body, warnings: 'x' },
       { ...body, schemaVersion: 2 },
+      { ...body, observedAt: '2999-01-01T00:00:00.000Z' },
+      { ...body, partial: !body.partial },
+      { ...body, totals: { ...body.totals, unpricedAssetCount: -1 } },
+      {
+        ...body,
+        wallets: [
+          { ...body.wallets[0], assets: [body.wallets[0].assets[0], body.wallets[0].assets[0]] },
+        ],
+      },
+      {
+        ...body,
+        wallets: [
+          {
+            ...body.wallets[0],
+            assets: [{ ...body.wallets[0].assets[0], price: null, value: '5' }],
+          },
+        ],
+      },
       { ...body, wallets: [{ ...body.wallets[0], assets: [{ amount: '1' }] }] },
       {
         ...body,
