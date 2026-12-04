@@ -9,6 +9,7 @@ const okBody = {
   observedAt: '2026-10-23T12:00:00Z',
   provider: 'fixture',
   chainId: 1,
+  network: 'ethereum',
   mode: 'mock',
   simulated: true,
   wallets: [
@@ -145,6 +146,7 @@ test.describe('/track data mode follows the server', () => {
         mode,
         simulated: sim,
         partial,
+        totals: { ...okBody.totals, recognizedPricedSubtotalUsd: null, unpricedAssetCount: 0 },
         wallets: [
           {
             address: ADDR,
@@ -416,6 +418,7 @@ test.describe('/track simulated lookup', () => {
     await page.getByRole('button', { name: 'Mixed tokens' }).click();
     await expect(page.getByRole('heading', { name: 'Result' })).toBeVisible();
     await expect(page.getByText('Unknown').first()).toBeVisible();
+    await expect(page.getByText(/excluded from the subtotal, not valued at zero/)).toBeVisible();
     // The result table must stay visible at every width, phones included (a phone-only rule once hid it).
     const row = page.getByRole('row', { name: /ETH 1\.5/ });
     await expect(row).toBeVisible();
@@ -641,7 +644,7 @@ test.describe('/track focus offsets follow the real top bar height (30-asset moc
       const body = {
         ...okBody,
         wallets: [{ ...okBody.wallets[0], assets }],
-        totals: { recognizedPricedSubtotalUsd: '0', unpricedAssetCount: 30, note: 'n' },
+        totals: { recognizedPricedSubtotalUsd: null, unpricedAssetCount: 30, note: 'n' },
       };
       await page.setViewportSize({ width, height: 844 });
       await mock(page, 200, body);

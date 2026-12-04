@@ -3,6 +3,12 @@
 Document **material, user-visible, architecture, security, or process changes**. Use dates and an Unreleased section. Do not record future work as completed.
 
 
+## Unreleased — 2026-12-04: watch-only result integrity
+
+- Verify the response network, observation time, coverage flags, and price/subtotal availability before showing public-address lookup results.
+- Label the displayed portfolio as a snapshot and explicitly explain when unread balances or unavailable prices are excluded.
+- Cover mismatched networks, duplicated assets, contradictory price totals, and missing-price wording in regression tests.
+
 ## Unreleased — 2026-10-24: reliability and source preparation
 
 - Track honors API Retry-After with visible minimum wait and explicit manual retry, blocks premature resubmission, and discards cancelled/old-network responses. No automatic provider retry or polling.
